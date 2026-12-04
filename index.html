@@ -1097,7 +1097,7 @@ textarea { min-height: 96px; resize: vertical; }
   const CALENDAR_VIEW_KEY = "xiaokebiao_calendar_view_v1";
   const PWA_UPDATE_COMPLETED_KEY = "xiaokebiao_pwa_update_completed_v1";
   const PUSH_API_BASE_URL = String(window.XIAOKEBIAO_PUSH_CONFIG?.apiBaseUrl || "").replace(/\/$/, "");
-  const APP_VERSION = "0.8.3";
+  const APP_VERSION = "0.8.4";
   const DATA_VERSION = Domain.DATA_VERSION;
   const WEEK_START_HOUR = 8;
   const WEEK_END_HOUR = 23;
@@ -2087,13 +2087,100 @@ textarea { min-height: 96px; resize: vertical; }
         ${student.notes ? `<p class="lesson-meta" style="margin:8px 2px 0">學生備註：${escapeHtml(student.notes)}</p>` : ""}
       </section>
       ${renderRecentAutoCompleted(student.id)}
-      <section class="section"><div class="section-heading"><h2>上課紀錄</h2><span class="subtle">${records.length} 筆</span></div>
+      <section class="section"><div class="section-heading"><div><h2>上課紀錄</h2><span class="subtle">${records.length} 筆</span></div><button class="btn btn-soft" data-action="student-billing" data-id="${student.id}">請款明細</button></div>
       <div class="card-list">${records.length ? records.map(({ lesson, record }) => `<article class="record-card"><button class="card-hit" style="width:100%;border:0;background:transparent;text-align:left;padding:0" data-action="edit-record" data-id="${lesson.id}"><div class="record-row"><div><h3>${formatShortDate(lesson.date)} · ${lesson.startTime}</h3><div class="lesson-meta">${escapeHtml(lesson.subject)} · ${record.deductLesson ? "有扣堂" : "未扣堂"}</div>${record.autoCompleted ? `<div class="auto-note">系統自動完成</div>` : ""}</div>${statusBadge(record.status)}</div>${record.note ? `<p>${escapeHtml(record.note)}</p>` : ""}</button></article>`).join("") : emptyState("還沒有上課紀錄", "課程結束並自動完成後，紀錄會出現在這裡。")}</div></section>
       ${student.billingType === "package" ? `<section class="section"><div class="section-heading"><h2>堂數異動</h2><span class="subtle">${transactions.length} 筆</span></div>
         <div class="card-list">${transactions.length ? transactions.map(transaction => `<article class="record-card"><div class="record-row"><div><h3>${escapeHtml(CREDIT_TYPE_LABELS[transaction.type] || transaction.type)}${transaction.reversedAt ? "（已撤銷）" : ""}</h3><div class="lesson-meta">${escapeHtml(new Date(transaction.createdAt).toLocaleString("zh-TW"))}${transaction.reason ? ` · ${escapeHtml(transaction.reason)}` : ""}</div></div><strong style="color:${transaction.amount >= 0 ? "var(--green)" : "var(--red)"}">${transaction.amount > 0 ? "+" : ""}${transaction.amount}</strong></div></article>`).join("") : emptyState("還沒有堂數異動", "新增堂數或完成扣堂後會顯示在這裡。")}</div>
       </section>` : ""}
       ${student.archivedAt ? "" : `<section class="section"><div class="section-heading"><h2>更多操作</h2></div><button class="btn btn-danger btn-full" data-action="delete-student" data-id="${student.id}">刪除學生</button></section>`}
       ${bottomNav()}`;
+  }
+
+  function studentBillingSheet(student) {
+    if (!student || student.deletedAt) return;
+    const today = todayISO();
+    const monthStart = `${today.slice(0, 7)}-01`;
+    const hoursFormat = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 2 });
+    const formatDuration = minutes => {
+      if (minutes % 3 === 0) return `${hoursFormat.format(minutes / 60)} 小時`;
+      const hours = Math.floor(minutes / 60);
+      return `${hours ? `${hours} 小時 ` : ""}${minutes % 60} 分鐘`;
+    };
+    openSheet("請款明細", `
+      <form id="student-billing-form" class="form-grid">
+        <div class="form-row">
+          <div class="field"><label for="billing-start">開始日期</label><input id="billing-start" type="date" value="${monthStart}" required></div>
+          <div class="field"><label for="billing-end">結束日期</label><input id="billing-end" type="date" value="${today}" required></div>
+        </div>
+        <div class="field" id="billing-preview-field" hidden>
+          <label for="billing-preview">請款文字預覽</label>
+          <textarea id="billing-preview" rows="7" readonly></textarea>
+        </div>
+        <button class="btn btn-primary btn-full" type="submit" disabled>複製請款明細</button>
+        <div id="billing-status" class="lesson-meta" role="status"></div>
+      </form>`, root => {
+        const form = $("#student-billing-form", root);
+        const start = $("#billing-start", form);
+        const end = $("#billing-end", form);
+        const preview = $("#billing-preview", form);
+        const previewField = $("#billing-preview-field", form);
+        const status = $("#billing-status", form);
+        const copy = $("button[type=submit]", form);
+        let copying = false;
+
+        function updatePreview() {
+          preview.value = "";
+          copy.disabled = true;
+          previewField.hidden = true;
+          let lessons;
+          try {
+            lessons = Domain.studentBillingLessons(state, { studentId: student.id, startDate: start.value, endDate: end.value });
+          } catch (error) {
+            status.textContent = error.message;
+            return;
+          }
+          if (!lessons.length) {
+            status.textContent = "這段期間沒有已完成的課程。";
+            return;
+          }
+          const totalMinutes = lessons.reduce((total, lesson) => total + lesson.minutes, 0);
+          preview.value = [
+            `家長您好，以下是${student.name} ${formatDate(start.value, false)}～${formatDate(end.value, false)} 的上課明細。`,
+            "",
+            ...lessons.map(lesson => `${formatDate(lesson.date)}　${formatDuration(lesson.minutes)}`),
+            "",
+            `共 ${lessons.length} 堂，合計 ${formatDuration(totalMinutes)}。`,
+            "再麻煩您確認，謝謝！",
+          ].join("\n");
+          status.textContent = "";
+          previewField.hidden = false;
+          copy.disabled = copying;
+        }
+
+        form.addEventListener("input", updatePreview);
+        form.addEventListener("submit", async event => {
+          event.preventDefault();
+          if (copying || !preview.value) return;
+          const message = preview.value;
+          copying = true;
+          copy.disabled = true;
+          try {
+            await navigator.clipboard.writeText(message);
+            if (preview.value === message) status.textContent = "已複製，可貼到 LINE 傳給家長。";
+          } catch {
+            if (!form.isConnected || preview.value !== message) return;
+            preview.focus();
+            preview.select();
+            status.textContent = document.execCommand?.("copy")
+              ? "已複製，可貼到 LINE 傳給家長。"
+              : "請選取預覽中的文字手動複製。";
+          } finally {
+            copying = false;
+            copy.disabled = !preview.value;
+          }
+        });
+        updatePreview();
+      });
   }
 
   function archivedStudentsSheet() {
@@ -4414,6 +4501,7 @@ textarea { min-height: 96px; resize: vertical; }
     else if (action === "notify") requestNotificationPermission();
     else if (action === "add-student") studentForm();
     else if (action === "edit-student") studentForm(studentById(id));
+    else if (action === "student-billing") studentBillingSheet(studentById(id));
     else if (action === "view-archived-students") archivedStudentsSheet();
     else if (action === "view-archived-student") { closeSheet(); ui.studentDetailId = id; ui.tab = "students"; render(); window.scrollTo({ top: 0, behavior: "smooth" }); }
     else if (action === "restore-student") restoreStudent(id);

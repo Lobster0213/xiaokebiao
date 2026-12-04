@@ -33,7 +33,7 @@ test("active PWA serves its cached shell until the waiting version is accepted",
   assert.match(serviceWorker, /readActiveCacheName\(\)/);
   assert.match(serviceWorker, /writeActiveCacheName\(CACHE_NAME\)/);
   assert.match(serviceWorker, /activeCache\.match\(event\.request\)/);
-  assert.match(serviceWorker, /const CACHE_NAME = "xiaokebiao-pwa-v10"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "xiaokebiao-pwa-v11"/);
 });
 
 test("credit notifications fire only at one and zero lessons and persist per student", () => {

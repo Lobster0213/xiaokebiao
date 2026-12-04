@@ -1,6 +1,6 @@
-const CACHE_NAME = "xiaokebiao-pwa-v10";
-const PWA_VERSION = "0.8.3-students.1";
-const PWA_RELEASE_NOTES = "新增鈴鐺通知中心；教學加入推播與手機安裝步驟。";
+const CACHE_NAME = "xiaokebiao-pwa-v11";
+const PWA_VERSION = "0.8.4";
+const PWA_RELEASE_NOTES = "學生詳情新增請款明細，可選期間並複製上課日期與時數。";
 const CACHE_PREFIX = "xiaokebiao-pwa-v";
 const META_CACHE_NAME = "xiaokebiao-pwa-meta";
 const ACTIVE_CACHE_URL = new URL("./__active-cache__", self.registration.scope).href;

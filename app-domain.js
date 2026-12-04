@@ -498,7 +498,7 @@
     return {
       ...data,
       dataVersion: DATA_VERSION,
-      version: "0.8.3",
+      version: "0.8.4",
       teacherProfile: {
         name: text(teacherSource.name || "林老師", 100).trim() || "林老師",
         phone: text(teacherSource.phone, 100).trim(),
@@ -747,6 +747,27 @@
   function isCompletedLesson(data, lesson) {
     const record = (data.lessonRecords || []).find(item => item.lessonId === lesson.id && !item.deletedAt);
     return lesson.status === "completed" || Boolean(record && record.status === "completed");
+  }
+
+  function studentBillingLessons(data, { studentId, startDate, endDate }) {
+    if (!isRealISODate(startDate) || !isRealISODate(endDate)) throw new Error("請選擇開始與結束日期");
+    if (startDate > endDate) throw new Error("開始日期必須早於或等於結束日期");
+
+    const recordStatuses = new Map();
+    for (const record of data.lessonRecords || []) {
+      if (!record.deletedAt && !recordStatuses.has(record.lessonId)) {
+        recordStatuses.set(record.lessonId, record.status);
+      }
+    }
+    return (data.lessons || [])
+      .filter(lesson => !lesson.deletedAt && lesson.studentId === studentId
+        && lesson.date >= startDate && lesson.date <= endDate
+        && (recordStatuses.get(lesson.id) ?? lesson.status) === "completed")
+      .sort((first, second) => lessonSortKey(first).localeCompare(lessonSortKey(second)))
+      .map(lesson => ({
+        date: lesson.date,
+        minutes: timeToMinutes(lesson.endTime) - timeToMinutes(lesson.startTime),
+      }));
   }
 
   function seriesLessons(data, options) {
@@ -1529,6 +1550,7 @@
     seriesLessons,
     seriesSummary,
     softDeleteStudent,
+    studentBillingLessons,
     studentRelationSummary,
     timeToMinutes,
     syncStudentUsedLessons,
