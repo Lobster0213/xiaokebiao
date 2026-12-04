@@ -1,5 +1,5 @@
 const CACHE_NAME = "xiaokebiao-pwa-v11";
-const PWA_VERSION = "0.8.3-billing.1";
+const PWA_VERSION = "0.8.4";
 const PWA_RELEASE_NOTES = "學生詳情新增請款明細，可選期間並複製上課日期與時數。";
 const CACHE_PREFIX = "xiaokebiao-pwa-v";
 const META_CACHE_NAME = "xiaokebiao-pwa-meta";
