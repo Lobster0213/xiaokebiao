@@ -66,6 +66,42 @@ test("legacy data migrates idempotently to v0.8.3 without changing the storage k
   assert.equal(domain.creditBalance(second, "student_1"), 6);
 });
 
+test("billing includes both dates and returns exact minutes for completed lessons of one student", () => {
+  const { lessons: [base] } = legacyData();
+  const lessons = [
+    { ...base, id: "last", date: "2026-09-01", startTime: "09:00", endTime: "09:50", status: "completed" },
+    { ...base, id: "same_day", date: "2026-08-31", status: "completed" },
+    { ...base, id: "record_only", date: "2026-08-31", startTime: "09:00", endTime: "10:30" },
+    { ...base, id: "other_student", date: "2026-08-31", studentId: "student_2", status: "completed" },
+    { ...base, id: "deleted", date: "2026-08-31", status: "completed", deletedAt: "2026-09-01" },
+    { ...base, id: "before_start", date: "2026-08-30", status: "completed" },
+    { ...base, id: "after_end", date: "2026-09-02", status: "completed" },
+    { ...base, id: "leave", date: "2026-08-31", status: "completed" },
+    { ...base, id: "scheduled", date: "2026-09-01" },
+    { ...base, id: "cancelled", date: "2026-09-01", status: "cancelled" },
+    { ...base, id: "rescheduled", date: "2026-09-01", status: "rescheduled" },
+  ];
+  const lessonRecords = [
+    { lessonId: "record_only", status: "completed", deductLesson: false },
+    { lessonId: "leave", status: "studentLeave", deductLesson: true },
+    { lessonId: "scheduled", status: "completed", deletedAt: "2026-09-01" },
+  ];
+  const data = { lessons, lessonRecords };
+  const range = { studentId: "student_1", startDate: "2026-08-31", endDate: "2026-09-01" };
+
+  assert.deepEqual(domain.studentBillingLessons(data, range), [
+    { date: "2026-08-31", minutes: 90 },
+    { date: "2026-08-31", minutes: 60 },
+    { date: "2026-09-01", minutes: 50 },
+  ]);
+  assert.deepEqual(domain.studentBillingLessons(data, { ...range, startDate: range.endDate }), [
+    { date: "2026-09-01", minutes: 50 },
+  ]);
+  assert.deepEqual(domain.studentBillingLessons(data, { ...range, studentId: "unknown" }), []);
+  assert.throws(() => domain.studentBillingLessons(data, { ...range, startDate: "2026-02-30" }), /請選擇/);
+  assert.throws(() => domain.studentBillingLessons(data, { ...range, startDate: "2026-09-02" }), /開始日期/);
+});
+
 test("notification inbox migration is bounded, sanitized, and idempotent", () => {
   const payload = legacyData();
   payload.settings = {
